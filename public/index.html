@@ -426,6 +426,22 @@
       }
     }
 
+    @media(max-width:599px) {
+      .sheet.category-sheet {
+        height: calc(100dvh - env(safe-area-inset-top));
+        max-height: calc(100dvh - env(safe-area-inset-top));
+        padding: 16px 16px calc(16px + env(safe-area-inset-bottom));
+      }
+
+      .category-sheet .cat-tx-section {
+        min-height: min(52vh, 360px);
+      }
+
+      .category-sheet .cat-tx-list {
+        max-height: 48vh;
+      }
+    }
+
     main {
       padding: 18px 0 110px;
     }
@@ -766,6 +782,10 @@
       overflow-y: auto;
       box-shadow: var(--shadow-lg);
       animation: slideUp 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .sheet.category-sheet {
+      max-height: 96vh;
     }
 
     @keyframes slideUp {
@@ -1212,6 +1232,12 @@
       margin-top: 18px;
     }
 
+    .category-sheet .cat-tx-section {
+      display: flex;
+      flex-direction: column;
+      min-height: 180px;
+    }
+
     .cat-tx-list {
       background: var(--bg);
       border: 1px solid var(--line);
@@ -1219,6 +1245,63 @@
       padding: 4px 8px;
       max-height: 220px;
       overflow-y: auto;
+    }
+
+    .category-sheet .cat-tx-list {
+      flex: 1;
+      min-height: 140px;
+      max-height: 42vh;
+      overscroll-behavior: contain;
+    }
+
+    .cat-tx-toggle {
+      margin-top: 8px;
+    }
+
+    .transfer-total {
+      margin: 10px 0 16px;
+      padding: 0 13px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: var(--card);
+    }
+
+    .transfer-total summary {
+      padding: 11px 0;
+      color: var(--muted);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .transfer-total-body {
+      padding: 0 0 12px;
+    }
+
+    .transfer-total-amount {
+      margin-bottom: 8px;
+      color: var(--primary);
+      font-size: 22px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .transfer-total-list {
+      display: grid;
+      gap: 5px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .transfer-total-item {
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .transfer-total-item b {
+      color: var(--ink);
+      font-variant-numeric: tabular-nums;
     }
 
     .cat-tx-list .tx {
@@ -1473,6 +1556,8 @@
 
     function renderBudget() {
       const iCats = data.incomeCategories || [];
+      const sinkingFunds = (data.categories || []).filter((category) => category.isSinkingFund);
+      const plannedSinkingTotal = sinkingFunds.reduce((sum, category) => sum + category.planned, 0);
       const plannedExpense = data.categories.reduce((s, c) => s + c.planned, 0);
       const plannedIncome = iCats.reduce((s, c) => s + c.planned, 0);
       const spent = data.categories.reduce((s, c) => s + c.spent, 0) + data.uncategorized;
@@ -1485,6 +1570,15 @@
     <div><span>Spent</span><b>${money(spent)}</b></div>
     <div><span>Saved</span><b>${money(data.saved || 0)}</b></div></div>
     <div class="left ${toAssign < 0 ? 'bad' : ''}">${toAssign < 0 ? `⚠️ Over-planned by ${money(-toAssign)}` : `✓ ${money(toAssign)} left to plan`}</div></div>`;
+      if (sinkingFunds.length) {
+        h += `<details class="transfer-total">
+          <summary>Show monthly sinking-fund transfer total</summary>
+          <div class="transfer-total-body">
+            <div class="transfer-total-amount">${money(plannedSinkingTotal)} to move to HISA</div>
+            <div class="transfer-total-list">${sinkingFunds.map((fund) => `<div class="transfer-total-item"><span>${esc(fund.name)}</span><b>${money(fund.planned)}</b></div>`).join('')}</div>
+          </div>
+        </details>`;
+      }
       h += `<button class="btn ghost" id="endMonthAction" ${month > curMonthStr() ? 'disabled' : ''}>End of month · review actuals and update plans</button>`;
 
       // Income sources
@@ -1911,6 +2005,8 @@
       const monthSaved = isSinkingFund ? (c.monthSaved || 0) : 0;
       const fund = isSinkingFund ? sinkingProgress(c) : null;
       const fundPct = isSinkingFund ? fund.percent : 0;
+      let displayedCatTxs = catTxs;
+      let showingAllCatTxs = false;
 
       const s = sheet(`<div class="sheet-head">
       <div>
@@ -1945,22 +2041,10 @@
 
     <!-- Activity in this category this month -->
     <div class="cat-tx-section">
-      <div class="section-head" style="margin:20px 0 10px"><span>Activity this month (${catTxs.length})</span></div>
-      ${catTxs.length ? `
-        <div class="cat-tx-list">
-          ${catTxs.map(t => {
-        const d = new Date(t.date + 'T00:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-        const meta = [d, t.who].filter(Boolean).join(' · ');
-        return `<button class="tx" data-tx="${t.id}">
-              <div class="l">
-                <div class="t">${esc(t.note || (t.type === 'income' ? 'Income' : 'Expense'))}</div>
-                <div class="m">${esc(meta)}</div>
-              </div>
-              <div class="a ${t.type === 'income' ? 'inc' : ''}">${t.type === 'income' ? '+' : '-'}${money(t.amount)}</div>
-            </button>`;
-      }).join('')}
-        </div>
-      ` : `<div class="empty" style="padding:16px 8px;font-size:14px">No transactions logged for this ${isIncome ? 'source' : 'envelope'} yet this month.</div>`}
+      <div class="section-head" style="margin:20px 0 10px"><span id="catTxHeading">Activity this month (${catTxs.length})</span></div>
+      <div class="cat-tx-list" id="catTxList"></div>
+      <div class="err" id="catTxErr" role="alert"></div>
+      <button class="btn ghost cat-tx-toggle" id="catTxToggle">View all transactions</button>
     </div>
 
     <!-- Envelope Settings -->
@@ -1976,7 +2060,49 @@
       </div>
     </details>`);
 
-      $('#cClose').onclick = closeSheet;
+    s.classList.add('category-sheet');
+    $('#cClose').onclick = closeSheet;
+    const catTxList = $('#catTxList');
+    const renderCatTxs = (transactions, allTime) => {
+      $('#catTxHeading').textContent = allTime ? `All transactions (${transactions.length})` : `Activity this month (${transactions.length})`;
+      catTxList.innerHTML = transactions.length ? transactions.map((t) => {
+        const dateOptions = allTime
+          ? { month: 'short', day: 'numeric', year: 'numeric' }
+          : { month: 'short', day: 'numeric' };
+        const d = new Date(t.date + 'T00:00:00').toLocaleDateString(undefined, dateOptions);
+        const meta = [d, t.who].filter(Boolean).join(' · ');
+        return `<button class="tx" data-tx="${t.id}">
+          <div class="l">
+            <div class="t">${esc(t.note || (t.type === 'income' ? 'Income' : 'Expense'))}</div>
+            <div class="m">${esc(meta)}</div>
+          </div>
+          <div class="a ${t.type === 'income' ? 'inc' : ''}">${t.type === 'income' ? '+' : '-'}${money(t.amount)}</div>
+        </button>`;
+      }).join('') : `<div class="empty" style="padding:16px 8px;font-size:14px">No transactions logged for this ${isIncome ? 'source' : 'envelope'}${allTime ? '' : ' yet this month'}.</div>`;
+    };
+    renderCatTxs(displayedCatTxs, showingAllCatTxs);
+    $('#catTxToggle').onclick = async () => {
+      const toggle = $('#catTxToggle');
+      toggle.disabled = true;
+      $('#catTxErr').textContent = '';
+      try {
+        if (showingAllCatTxs) {
+          displayedCatTxs = catTxs;
+          showingAllCatTxs = false;
+        } else {
+          const result = await api('GET', `/b/${me.code}/categories/${c.id}/transactions`);
+          displayedCatTxs = result.transactions;
+          showingAllCatTxs = true;
+        }
+        renderCatTxs(displayedCatTxs, showingAllCatTxs);
+        toggle.textContent = showingAllCatTxs ? 'Show this month only' : 'View all transactions';
+        catTxList.scrollTop = 0;
+      } catch (e) {
+        $('#catTxErr').textContent = e.message;
+      } finally {
+        toggle.disabled = false;
+      }
+    };
 
       // Handle "+ Add transaction directly onto this category"
       $('#cAddTx').onclick = () => {
@@ -1985,16 +2111,16 @@
       };
 
       // Click transaction in category list to edit
-      s.querySelectorAll('.cat-tx-list [data-tx]').forEach((btn) => {
-        btn.onclick = () => {
-          const txId = Number(btn.dataset.tx);
-          const t = (data.transactions || []).find((x) => x.id === txId);
-          if (t) {
-            closeSheet();
-            openTx(t);
-          }
-        };
-      });
+      catTxList.onclick = (event) => {
+        const button = event.target.closest('[data-tx]');
+        if (!button) return;
+        const transactionId = Number(button.dataset.tx);
+        const transaction = displayedCatTxs.find((item) => item.id === transactionId);
+        if (transaction) {
+          closeSheet();
+          openTx(transaction);
+        }
+      };
 
       if (!isIncome && $('#cSinking')) {
         $('#cSinking').onchange = () => $('#cBalanceWrap').style.display = $('#cSinking').checked ? 'block' : 'none';

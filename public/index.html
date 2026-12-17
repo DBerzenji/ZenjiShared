@@ -12,6 +12,7 @@
   <style>
     :root {
       color-scheme: light;
+      --page-top: #f7faf7;
       --bg: #f1f6f3;
       --card: #fcfdfb;
       --card-hover: #edf3ee;
@@ -41,6 +42,55 @@
       --r: 8px;
     }
 
+    :root[data-theme="ocean"] {
+      --page-top: #f3f8fc;
+      --bg: #edf4f8;
+      --card: #fbfdff;
+      --card-hover: #e5eff6;
+      --ink: #263b4b;
+      --muted: #627887;
+      --line: #d7e4ec;
+      --border-subtle: #bfd2df;
+      --primary: #3e718f;
+      --primary-hover: #315d77;
+      --green: #3e718f;
+      --green-soft: #e4f0f7;
+      --green-soft-text: #315d77;
+      --green-border: #bfd8e7;
+      --focus: #5485a1;
+    }
+
+    :root[data-theme="dark"] {
+      color-scheme: dark;
+      --page-top: #1a2321;
+      --bg: #202b28;
+      --card: #293632;
+      --card-hover: #35443e;
+      --ink: #e5eee9;
+      --muted: #a7b8ae;
+      --line: #3e5048;
+      --border-subtle: #53675e;
+      --primary: #6f9b7d;
+      --primary-hover: #5d876b;
+      --green: #8db99a;
+      --green-soft: #30483a;
+      --green-soft-text: #b6d7bf;
+      --green-border: #46644f;
+      --red: #e08b80;
+      --red-hover: #c9776d;
+      --red-soft: #4a3432;
+      --red-soft-text: #f0b2aa;
+      --red-border: #684641;
+      --amber: #d2ae6b;
+      --amber-soft: #463f30;
+      --amber-soft-text: #e5cb91;
+      --amber-border: #66583b;
+      --focus: #9dc9aa;
+      --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.18);
+      --shadow: 0 5px 16px rgba(0, 0, 0, 0.24);
+      --shadow-lg: 0 16px 40px rgba(0, 0, 0, 0.4);
+    }
+
     * {
       box-sizing: border-box;
       -webkit-tap-highlight-color: transparent;
@@ -54,7 +104,7 @@
     html,
     body {
       margin: 0;
-      background: linear-gradient(180deg, #f7faf7 0, var(--bg) 30rem);
+      background: linear-gradient(180deg, var(--page-top) 0, var(--bg) 30rem);
       color: var(--ink);
       font: 16px/1.45 'Inter', system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       min-height: 100vh;
@@ -453,7 +503,7 @@
 
     .sum {
       display: grid;
-      grid-template-columns: repeat(4, minmax(0, 1fr));
+      grid-template-columns: repeat(3, minmax(0, 1fr));
       gap: 6px;
       text-align: center;
     }
@@ -555,7 +605,7 @@
 
     .cat:hover {
       border-color: var(--border-subtle);
-      background: #ffffff;
+      background: var(--card-hover);
     }
 
     .cat-header {
@@ -1389,8 +1439,8 @@
             <b id="monthLabel"></b>
             <button id="nextM" aria-label="Next month">›</button>
           </div>
-          <button class="icon" id="shareBtn" aria-label="Share budget">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 8l-6 4 6 4"></path><path d="M8 12h11"></path><path d="M16 5l4 4-4 4"></path><path d="M20 5a3 3 0 0 0-3-3H8a4 4 0 0 0-4 4v6a4 4 0 0 0 4 4h9a3 3 0 0 0 3-3"></path></svg>
+          <button class="icon" id="settingsBtn" aria-label="Settings">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z"></path><path d="m19.4 15 .1.1a1.7 1.7 0 0 1-2.4 2.4l-.1-.1a1.7 1.7 0 0 0-2.9 1.2v.2a1.7 1.7 0 0 1-3.4 0v-.2a1.7 1.7 0 0 0-2.9-1.2l-.1.1a1.7 1.7 0 1 1-2.4-2.4l.1-.1a1.7 1.7 0 0 0-1.2-2.9H4a1.7 1.7 0 0 1 0-3.4h.2a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a1.7 1.7 0 1 1 2.4-2.4l.1.1a1.7 1.7 0 0 0 2.9-1.2V2a1.7 1.7 0 0 1 3.4 0v.2a1.7 1.7 0 0 0 2.9 1.2l.1-.1a1.7 1.7 0 1 1 2.4 2.4l-.1.1a1.7 1.7 0 0 0 1.2 2.9h.2a1.7 1.7 0 0 1 0 3.4h-.2a1.7 1.7 0 0 0-1.2 2.9Z"></path></svg>
           </button>
         </div>
         <div class="tabs">
@@ -1446,6 +1496,37 @@
     function saveDisabledTransferFunds(ids) {
       if (!me) return;
       try { localStorage.setItem(`envelope-transfer-excluded-${me.code}`, JSON.stringify([...ids])); } catch { }
+    }
+
+    function getAppSettings() {
+      if (!me) return { showTransferTotal: true, showMonthEnd: true };
+      try {
+        const settings = JSON.parse(localStorage.getItem(`envelope-settings-${me.code}`) || '{}');
+        return {
+          showTransferTotal: settings.showTransferTotal !== false,
+          showMonthEnd: settings.showMonthEnd !== false
+        };
+      } catch {
+        return { showTransferTotal: true, showMonthEnd: true };
+      }
+    }
+
+    function saveAppSettings(settings) {
+      if (!me) return;
+      try { localStorage.setItem(`envelope-settings-${me.code}`, JSON.stringify(settings)); } catch { }
+    }
+
+    function applyTheme(theme) {
+      const availableThemes = ['sage', 'ocean', 'dark'];
+      const selectedTheme = availableThemes.includes(theme) ? theme : 'sage';
+      document.documentElement.dataset.theme = selectedTheme;
+      document.querySelector('meta[name="theme-color"]').content = selectedTheme === 'dark'
+        ? '#202b28'
+        : selectedTheme === 'ocean'
+          ? '#edf4f8'
+          : '#557964';
+      try { localStorage.setItem('envelope-theme', selectedTheme); } catch { }
+      return selectedTheme;
     }
 
     function getCategoryLayout(categories = (data && data.categories) || []) {
@@ -1586,6 +1667,7 @@
 
     function renderBudget() {
       const iCats = data.incomeCategories || [];
+      const settings = getAppSettings();
       const sinkingFunds = (data.categories || []).filter((category) => category.isSinkingFund);
       const disabledTransferFunds = getDisabledTransferFunds();
       const plannedSinkingTotal = sinkingFunds.reduce((sum, category) => sum + (disabledTransferFunds.has(Number(category.id)) ? 0 : category.planned), 0);
@@ -1598,10 +1680,9 @@
       let h = `<div class="card sum-card"><div class="sum">
     <div><span>Income</span><b>${money(data.income)}</b>${plannedIncome > 0 ? `<span class="expect">of ${money(plannedIncome)} expected</span>` : ''}</div>
     <div><span>Budgeted</span><b>${money(plannedExpense)}</b></div>
-    <div><span>Spent</span><b>${money(spent)}</b></div>
-    <div><span>Saved</span><b>${money(data.saved || 0)}</b></div></div>
+    <div><span>Spent</span><b>${money(spent)}</b></div></div>
     <div class="left ${toAssign < 0 ? 'bad' : ''}">${toAssign < 0 ? `⚠️ Over-planned by ${money(-toAssign)}` : `✓ ${money(toAssign)} left to plan`}</div></div>`;
-      if (sinkingFunds.length) {
+      if (sinkingFunds.length && settings.showTransferTotal) {
         h += `<details class="transfer-total">
           <summary>Show monthly sinking-fund transfer total</summary>
           <div class="transfer-total-body">
@@ -1614,7 +1695,9 @@
           </div>
         </details>`;
       }
-      h += `<button class="btn ghost" id="endMonthAction" ${month > curMonthStr() ? 'disabled' : ''}>End of month · review actuals and update plans</button>`;
+      if (settings.showMonthEnd) {
+        h += `<button class="btn ghost" id="endMonthAction" ${month > curMonthStr() ? 'disabled' : ''}>End of month · review actuals and update plans</button>`;
+      }
 
       // Income sources
       h += `<div class="section-head"><span>Expected Income</span></div>`;
@@ -1918,7 +2001,7 @@
     });
 
     $('#fab').onclick = () => openTx(null);
-    $('#shareBtn').onclick = () => openShare(false);
+    $('#settingsBtn').onclick = () => openSettings();
 
     /* ---------- Sheets ---------- */
     function sheet(html) {
@@ -1928,6 +2011,50 @@
       return $('#modal .sheet');
     }
     function closeSheet() { $('#modal').innerHTML = ''; }
+
+    function openSettings() {
+      const settings = getAppSettings();
+      let theme = document.documentElement.dataset.theme || 'sage';
+      const s = sheet(`<div class="sheet-head">
+        <div><h2>Settings</h2></div>
+        <button class="sheet-close" id="settingsClose" aria-label="Close settings">✕</button>
+      </div>
+      <label for="themeSelect">Theme</label>
+      <select id="themeSelect">
+        <option value="sage">Sage</option>
+        <option value="ocean">Ocean</option>
+        <option value="dark">Dark</option>
+      </select>
+      <div class="section-head" style="margin:22px 0 8px"><span>Budget screen</span></div>
+      <label class="check-row" for="showTransferTotal">
+        <input id="showTransferTotal" type="checkbox" ${settings.showTransferTotal ? 'checked' : ''}>
+        <span class="check-copy"><span class="check-title">Show sinking-fund transfer total</span><span class="check-subtitle">Show the monthly HISA transfer disclosure</span></span>
+      </label>
+      <label class="check-row" for="showMonthEnd">
+        <input id="showMonthEnd" type="checkbox" ${settings.showMonthEnd ? 'checked' : ''}>
+        <span class="check-copy"><span class="check-title">Show end-of-month action</span><span class="check-subtitle">Show the review and future-plan update button</span></span>
+      </label>
+      <button class="btn" id="settingsShare">Share this budget</button>`);
+
+      $('#themeSelect').value = theme;
+      $('#settingsClose').onclick = closeSheet;
+      $('#themeSelect').onchange = () => {
+        theme = applyTheme($('#themeSelect').value);
+      };
+      const saveVisibility = () => {
+        saveAppSettings({
+          showTransferTotal: $('#showTransferTotal').checked,
+          showMonthEnd: $('#showMonthEnd').checked
+        });
+        render();
+      };
+      $('#showTransferTotal').onchange = saveVisibility;
+      $('#showMonthEnd').onchange = saveVisibility;
+      $('#settingsShare').onclick = () => {
+        closeSheet();
+        openShare(false);
+      };
+    }
 
     function openTx(t, defs = {}) {
       const isNew = !t;
@@ -2190,6 +2317,9 @@
 
     /* ---------- Start ---------- */
     (function init() {
+      let savedTheme = 'sage';
+      try { savedTheme = localStorage.getItem('envelope-theme') || 'sage'; } catch { }
+      applyTheme(savedTheme);
       const hash = location.hash.replace('#', '').toUpperCase();
       if (hash && (!me || me.code !== hash)) {
         showJoin(); $('#joinCode').value = hash.slice(0, 8);

@@ -204,19 +204,6 @@ b.get('/state', async (req, res) => {
 });
 
 // Categories
-b.get('/categories/:id/transactions', async (req, res) => {
-  const categoryId = Number(req.params.id);
-  if (!Number.isInteger(categoryId) || categoryId <= 0) return res.status(400).json({ error: 'Category not found.' });
-  const category = await db.get('SELECT 1 FROM categories WHERE id=? AND budget_id=?', [categoryId, req.budget.id]);
-  if (!category) return res.status(404).json({ error: 'Category not found.' });
-  const transactions = await db.all(`
-    SELECT t.id, t.type, t.amount_cents AS amount, t.note, t.date, t.who, t.category_id AS categoryId, c.name AS categoryName
-    FROM transactions t LEFT JOIN categories c ON c.id=t.category_id
-    WHERE t.budget_id=? AND t.category_id=?
-    ORDER BY t.date DESC, t.id DESC`, [req.budget.id, categoryId]);
-  res.json({ transactions });
-});
-
 b.post('/categories', async (req, res) => {
   const name = clean(req.body.name);
   const planned = req.body.planned;

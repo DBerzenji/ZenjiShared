@@ -109,6 +109,62 @@
       font-size: 15px;
     }
 
+    .join-label-row {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      margin: 14px 0 6px;
+    }
+
+    .join-label-row label {
+      margin: 0;
+    }
+
+    .join-help {
+      position: relative;
+      width: 20px;
+      height: 20px;
+      padding: 0;
+      border: 1px solid var(--border-subtle);
+      border-radius: 50%;
+      color: var(--primary);
+      font-size: 12px;
+      font-weight: 700;
+      line-height: 18px;
+    }
+
+    .join-help:hover,
+    .join-help:focus-visible {
+      background: var(--green-soft);
+    }
+
+    .join-help span {
+      position: absolute;
+      z-index: 4;
+      right: -8px;
+      bottom: calc(100% + 8px);
+      width: min(260px, calc(100vw - 64px));
+      padding: 10px 12px;
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      background: var(--card);
+      color: var(--ink);
+      box-shadow: var(--shadow);
+      font-size: 12px;
+      font-weight: 500;
+      line-height: 1.45;
+      text-align: left;
+      visibility: hidden;
+      opacity: 0;
+      transition: opacity 0.12s ease;
+    }
+
+    .join-help:hover span,
+    .join-help:focus-visible span {
+      visibility: visible;
+      opacity: 1;
+    }
+
     .card {
       background: var(--card);
       border: 1px solid var(--line);
@@ -946,6 +1002,22 @@
       font-variant-numeric: tabular-nums;
     }
 
+    .category-section-total {
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+      margin: 4px 2px 0;
+      padding-top: 9px;
+      border-top: 1px solid var(--line);
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .category-section-total b {
+      color: var(--ink);
+      font-variant-numeric: tabular-nums;
+    }
+
     .category-section-empty {
       margin: 0;
       padding: 12px 2px 18px;
@@ -1193,13 +1265,14 @@
         <h1>Envelope Budget</h1>
         <p class="sub">Give every dollar a job. Share one budget with your household.</p>
         <div class="card">
-          <label for="myName">Your name</label>
-          <input id="myName" placeholder="e.g. Sam" autocomplete="given-name">
-          <label for="newName">Start a new budget</label>
-          <input id="newName" placeholder="Budget name (e.g. Our Home)">
           <button class="btn" id="createBtn">Create budget</button>
           <div class="or">or</div>
-          <label for="joinCode">Join with a code</label>
+          <div class="join-label-row">
+            <label for="joinCode">Join an existing budget</label>
+            <button type="button" class="join-help" aria-label="How to find the budget code" title="Ask someone in the budget to tap Share and send you the 8-letter code, or open their invite link.">?
+              <span role="tooltip">Ask someone in the budget to tap <b>Share</b> and send you the 8-letter code, or open their invite link.</span>
+            </button>
+          </div>
           <input id="joinCode" placeholder="8-letter code" autocapitalize="characters" maxlength="8">
           <button class="btn ghost" id="joinBtn">Join budget</button>
           <div class="err" id="joinErr"></div>
@@ -1308,10 +1381,9 @@
     /* ---------- Join / create ---------- */
     function showJoin() {
       $('#app').classList.add('hidden'); $('#join').classList.remove('hidden');
-      $('#myName').value = (me && me.user) || '';
     }
     async function enter(code) {
-      const user = $('#myName').value.trim() || 'Me';
+      const user = (me && me.user) || 'Me';
       me = { code, user }; store.set(me);
       $('#join').classList.add('hidden'); $('#app').classList.remove('hidden');
       await load(); connect();
@@ -1319,7 +1391,7 @@
     $('#createBtn').onclick = async () => {
       $('#joinErr').textContent = '';
       try {
-        const r = await api('POST', '/budgets', { name: $('#newName').value });
+        const r = await api('POST', '/budgets');
         await enter(r.code);
         openShare(true);
       } catch (e) { $('#joinErr').textContent = e.message; }
@@ -1368,6 +1440,18 @@
       const [y, m] = month.split('-').map(Number);
       return new Date(y, m - 1, 1).toLocaleString(undefined, { month: 'long', year: 'numeric' });
     }
+    function sinkingProgress(category) {
+      const saved = category.monthSaved || 0;
+      const target = category.planned || 0;
+      const reached = target === 0 || saved >= target;
+      return {
+        percent: target > 0 ? Math.min(100, (saved / target) * 100) : 100,
+        reached,
+        description: target === 0
+          ? `${money(saved)} deposited this month; no savings required`
+          : `${money(saved)} deposited this month toward ${money(target)} target`
+      };
+    }
     function shiftMonth(delta) {
       let [y, m] = month.split('-').map(Number);
       m += delta; if (m < 1) { m = 12; y--; } if (m > 12) { m = 1; y++; }
@@ -1401,6 +1485,7 @@
     <div><span>Spent</span><b>${money(spent)}</b></div>
     <div><span>Saved</span><b>${money(data.saved || 0)}</b></div></div>
     <div class="left ${toAssign < 0 ? 'bad' : ''}">${toAssign < 0 ? `⚠️ Over-planned by ${money(-toAssign)}` : `✓ ${money(toAssign)} left to plan`}</div></div>`;
+      h += `<button class="btn ghost" id="endMonthAction" ${month > curMonthStr() ? 'disabled' : ''}>End of month · review actuals and update plans</button>`;
 
       // Income sources
       h += `<div class="section-head"><span>Expected Income</span></div>`;
@@ -1432,20 +1517,22 @@
         const sectionCategories = section.categoryIds.map((id) => categoriesById.get(Number(id))).filter(Boolean);
         h += `<section class="category-section"><div class="category-section-head"><h3>${esc(section.name || 'Unsorted')}</h3><span class="category-section-count">${sectionCategories.length}</span></div>`;
         if (!sectionCategories.length) h += `<p class="category-section-empty">No categories in this section yet.</p>`;
+        let sectionNet = 0;
         for (const c of sectionCategories) {
         const isSinking = !!c.isSinkingFund;
         const left = c.planned - c.spent;
         const pct = c.planned > 0 ? Math.min(100, (c.spent / c.planned) * 100) : (c.spent > 0 ? 100 : 0);
         const balance = c.balance || 0;
-        const monthSaved = isSinking ? (c.monthSaved || 0) : 0;
-        const targetPct = isSinking ? (c.planned > 0 ? Math.min(100, (monthSaved / c.planned) * 100) : (monthSaved > 0 ? 100 : 0)) : pct;
-        const displayText = isSinking ? (monthSaved >= c.planned ? 'Target hit' : `${Math.round(targetPct)}% of target`) : (left < 0 ? 'Over budget' : (pct >= 85 ? `${Math.round(pct)}% used` : 'On track'));
-        const displayCls = isSinking ? (monthSaved >= c.planned ? 'badge-success' : 'badge-neutral') : (left < 0 ? 'badge-danger' : (pct >= 85 ? 'badge-warn' : 'badge-success'));
+        const fund = isSinking ? sinkingProgress(c) : null;
+        const targetPct = isSinking ? fund.percent : pct;
+        const displayText = isSinking ? (fund.reached ? 'Target reached' : `${Math.round(targetPct)}% of target`) : (left < 0 ? 'Over budget' : (pct >= 85 ? `${Math.round(pct)}% used` : 'On track'));
+        const displayCls = isSinking ? (fund.reached ? 'badge-success' : 'badge-neutral') : (left < 0 ? 'badge-danger' : (pct >= 85 ? 'badge-warn' : 'badge-success'));
         const remClass = isSinking ? '' : (left < 0 ? 'over' : '');
         const label = isSinking ? `${money(balance)} balance` : `${left < 0 ? `-${money(-left)}` : money(left)} ${left < 0 ? 'over' : 'left'}`;
-        const metaText = isSinking ? `${money(monthSaved)} saved this month of ${money(c.planned)} target` : `${money(c.spent)} spent of ${money(c.planned)} planned`;
+        const metaText = isSinking ? fund.description : `${money(c.spent)} spent of ${money(c.planned)} planned`;
         const barWidth = isSinking ? targetPct : pct;
-        const barClass = isSinking ? (monthSaved >= c.planned ? 'inc-bar' : 'warn') : (left < 0 ? 'over' : (pct >= 85 ? 'warn' : ''));
+        const barClass = isSinking ? (fund.reached ? 'inc-bar' : 'warn') : (left < 0 ? 'over' : (pct >= 85 ? 'warn' : ''));
+        sectionNet += isSinking ? (c.monthNet || 0) : -c.spent;
 
         h += `<div class="cat" data-cat="${c.id}" tabindex="0" role="button" aria-label="${esc(c.name)}, ${money(balance)} balance${isSinking ? '' : (left < 0 ? ' over' : ' left')}">
       <div class="cat-header">
@@ -1455,12 +1542,13 @@
         </div>
         <div class="cat-action-wrap">
           <span class="rem ${remClass}">${label}</span>
-          <button class="btn-quick-add" data-quick-cat="${c.id}" title="${isSinking ? 'Contribute to' : 'Add expense to'} ${esc(c.name)}" aria-label="${isSinking ? 'Contribute to' : 'Add expense to'} ${esc(c.name)}">${isSinking ? '+ Contribute' : '+ Add'}</button>
+          <button class="btn-quick-add" data-quick-cat="${c.id}" title="${isSinking ? 'Save or spend from' : 'Add expense to'} ${esc(c.name)}" aria-label="${isSinking ? 'Save or spend from' : 'Add expense to'} ${esc(c.name)}">${isSinking ? '+ Save/Spend' : '+ Add'}</button>
         </div>
       </div>
       <div class="meta">${metaText}</div>
       <div class="bar" role="progressbar" aria-valuenow="${Math.round(barWidth)}" aria-valuemin="0" aria-valuemax="100"><i class="${barClass}" style="width:${barWidth}%"></i></div></div>`;
         }
+        h += `<div class="category-section-total"><span>Net total (+ saved / - spent)</span><b>${sectionNet >= 0 ? '+' : ''}${money(sectionNet)}</b></div>`;
         h += `</section>`;
       }
       if (data.uncategorized > 0) h += `<div class="meta" style="padding:4px 4px 10px;color:var(--muted)">Plus ${money(data.uncategorized)} spent with no category.</div>`;
@@ -1477,6 +1565,48 @@
         return `<button class="tx" data-tx="${t.id}"><div class="l"><div class="t">${esc(title)}</div><div class="m">${esc(meta)}</div></div>
       <div class="a ${t.type === 'income' ? 'inc' : ''}">${t.type === 'income' ? '+' : '-'}${money(t.amount)}</div></button>`;
       }).join('') + `</div>`;
+    }
+
+    function openMonthEnd() {
+      const actualSpent = (data.categories || []).reduce((sum, category) => sum + category.spent, 0) + (data.uncategorized || 0);
+      const actualSaved = data.saved || 0;
+      const remainder = data.income - actualSpent - actualSaved;
+      const categories = data.categories || [];
+      const options = categories.map((category) => `<option value="${category.id}">${esc(category.name)}</option>`).join('');
+      const resultText = remainder > 0
+        ? `You have ${money(remainder)} left after expenses and savings deposits.`
+        : remainder < 0
+          ? `You are over budget by ${money(-remainder)} after expenses and savings deposits.`
+          : 'Your income exactly matched expenses and savings deposits.';
+      const s = sheet(`<div class="sheet-head">
+        <div><h2>End of month · ${esc(monthLabel())}</h2></div>
+        <button class="sheet-close" id="monthEndClose" aria-label="Close dialog">✕</button>
+      </div>
+      <p class="sub">${esc(resultText)}</p>
+      <div class="cat-summary-box">
+        <div class="cat-stat-row"><span>Income</span><b>${money(data.income)}</b></div>
+        <div class="cat-stat-row"><span>Spent</span><b>${money(actualSpent)}</b></div>
+        <div class="cat-stat-row"><span>Savings deposits</span><b>${money(actualSaved)}</b></div>
+      </div>
+      ${remainder > 0 ? `<label for="monthEndCategory">Where should the leftover money go?</label>
+        <select id="monthEndCategory"><option value="">Choose a category</option>${options}</select>` : ''}
+      <p class="meta">This updates future plans to this month’s actual spending and sinking-fund deposits. Spending from a sinking fund does not reduce its savings-target progress.</p>
+      <div class="err" id="monthEndErr" role="alert"></div>
+      <button class="btn" id="monthEndSave">Update future plans</button>`);
+
+      $('#monthEndClose').onclick = closeSheet;
+      $('#monthEndSave').onclick = async () => {
+        const categoryId = remainder > 0 ? Number($('#monthEndCategory').value) : null;
+        if (remainder > 0 && !categoryId) return ($('#monthEndErr').textContent = 'Choose a category for the leftover amount.');
+        try {
+          await api('POST', `/b/${me.code}/month-end`, { month, remainderCategoryId: categoryId });
+          closeSheet();
+          await load();
+          toast('Future plans updated.');
+        } catch (e) {
+          $('#monthEndErr').textContent = e.message;
+        }
+      };
     }
 
     function openCategoryOrganizer() {
@@ -1605,6 +1735,7 @@
 
     $('#main').addEventListener('click', (e) => {
       if (e.target.closest('#organizeCats')) { openCategoryOrganizer(); return; }
+      if (e.target.closest('#endMonthAction')) { openMonthEnd(); return; }
 
       // 1. Quick add direct button on category card
       const quickCat = e.target.closest('[data-quick-cat]');
@@ -1778,7 +1909,8 @@
       const isSinkingFund = !!c.isSinkingFund;
       const balance = c.balance || 0;
       const monthSaved = isSinkingFund ? (c.monthSaved || 0) : 0;
-      const fundPct = c.planned > 0 ? Math.min(100, (monthSaved / c.planned) * 100) : (monthSaved > 0 ? 100 : 0);
+      const fund = isSinkingFund ? sinkingProgress(c) : null;
+      const fundPct = isSinkingFund ? fund.percent : 0;
 
       const s = sheet(`<div class="sheet-head">
       <div>
@@ -1801,14 +1933,14 @@
         </div>
       </div>
       <div class="bar" style="margin-top:12px">
-        <i class="${isIncome ? 'inc-bar' : (isSinkingFund ? (monthSaved >= c.planned ? 'inc-bar' : 'warn') : cls)}" style="width:${isSinkingFund ? fundPct : pct}%"></i>
+        <i class="${isIncome ? 'inc-bar' : (isSinkingFund ? (fund.reached ? 'inc-bar' : 'warn') : cls)}" style="width:${isSinkingFund ? fundPct : pct}%"></i>
       </div>
-      <div class="meta" style="margin-top:8px">${isIncome ? `${money(c.actual)} received of ${money(c.planned)} expected (${Math.round(pct)}%)` : (isSinkingFund ? `${money(monthSaved)} saved this month of ${money(c.planned)} target (${Math.round(fundPct)}%)` : `${money(c.spent)} spent of ${money(c.planned)} planned (${Math.round(pct)}%)`)}</div>
+      <div class="meta" style="margin-top:8px">${isIncome ? `${money(c.actual)} received of ${money(c.planned)} expected (${Math.round(pct)}%)` : (isSinkingFund ? `${fund.description}${fund.reached ? ' · Target reached' : ` (${Math.round(fundPct)}%)`}` : `${money(c.spent)} spent of ${money(c.planned)} planned (${Math.round(pct)}%)`)}</div>
     </div>
 
     <!-- PRIMARY ACTION: Add transaction directly onto this category -->
     <button class="btn" id="cAddTx" style="margin-top:14px">
-      + ${isIncome ? 'Add income' : (isSinkingFund ? 'Contribute to' : 'Add transaction')} ${esc(c.name)}
+      + ${isIncome ? 'Add income' : (isSinkingFund ? 'Save/Spend' : 'Add transaction')} ${esc(c.name)}
     </button>
 
     <!-- Activity in this category this month -->

@@ -23,7 +23,7 @@ Open http://localhost:3000. To try it on your phone, open `http://<your-computer
 ## How sharing works
 
 1. Create a budget. You get an 8-letter code.
-2. Others tap **Join with a code** (or open the invite link from the Share button).
+2. Others tap **Join an existing budget** (or open the invite link from the Share button). The budget owner can find the 8-letter code under **Share**.
 3. Everyone sees the same budget. When anyone adds or edits something, the server tells all connected devices, which refresh within a moment. If a connection drops, the app reconnects and refreshes by itself.
 
 The code is the only "password", so share it privately. Anyone with the code can edit the budget. There are no accounts.
@@ -35,6 +35,7 @@ The code is the only "password", so share it privately. Anyone with the code can
 - **Transactions tab:** tap any transaction to edit or delete it.
 - **Month arrows:** switch months. Planned amounts repeat every month; spending is counted per month.
 - **Left to plan:** income this month minus the total planned amounts. Aim for zero.
+- **End of month:** review the selected month's actual activity, update future expense plans to actual spending and sinking-fund targets to deposits, then assign any leftover income to an expense category. Sinking-fund withdrawals reduce the fund balance but do not reduce savings-target progress.
 
 ## Deploy with Render + Turso
 

@@ -41,6 +41,9 @@ function createDb() {
           lastInsertRowid: result.lastInsertRowid == null ? 0 : Number(result.lastInsertRowid),
           changes: Number(result.rowsAffected || 0)
         };
+      },
+      async batch(statements) {
+        await client.batch(statements.map(({ sql, params = [] }) => ({ sql, args: params })), 'write');
       }
     };
   }
@@ -63,6 +66,12 @@ function createDb() {
     },
     run(sql, params = []) {
       return db.prepare(sql).run(...params);
+    },
+    batch(statements) {
+      const transaction = db.transaction((items) => {
+        for (const { sql, params = [] } of items) db.prepare(sql).run(...params);
+      });
+      transaction(statements);
     }
   };
 }
@@ -170,10 +179,11 @@ b.get('/state', async (req, res) => {
   const categories = await db.all(`
     SELECT c.id, c.name, c.planned_cents AS planned, c.type, c.is_sinking_fund AS isSinkingFund, c.balance_cents AS balance,
       COALESCE(SUM(CASE WHEN t.type='expense' AND substr(t.date,1,7)=? THEN t.amount_cents END),0) AS spent,
-      COALESCE(SUM(CASE WHEN t.category_id=c.id AND t.type='income' AND substr(t.date,1,7)=? THEN t.amount_cents END),0)
-      - COALESCE(SUM(CASE WHEN t.category_id=c.id AND t.type='expense' AND substr(t.date,1,7)=? THEN t.amount_cents END),0) AS monthSaved
+      COALESCE(SUM(CASE WHEN t.type='income' AND substr(t.date,1,7)=? THEN t.amount_cents END),0) AS monthSaved,
+      COALESCE(SUM(CASE WHEN t.type='income' AND substr(t.date,1,7)=? THEN t.amount_cents
+        WHEN t.type='expense' AND substr(t.date,1,7)=? THEN -t.amount_cents ELSE 0 END),0) AS monthNet
     FROM categories c LEFT JOIN transactions t ON t.category_id=c.id
-    WHERE c.budget_id=? AND c.type='expense' GROUP BY c.id ORDER BY c.sort, c.id`, [month, month, month, id]);
+    WHERE c.budget_id=? AND c.type='expense' GROUP BY c.id ORDER BY c.sort, c.id`, [month, month, month, month, id]);
   const incomeCategories = await db.all(`
     SELECT c.id, c.name, c.planned_cents AS planned, c.type,
       COALESCE(SUM(CASE WHEN t.type='income' AND substr(t.date,1,7)=? THEN t.amount_cents END),0) AS actual
@@ -227,6 +237,72 @@ b.delete('/categories/:id', async (req, res) => {
   await db.run('DELETE FROM categories WHERE id=? AND budget_id=?', [req.params.id, req.budget.id]);
   broadcast(req.budget.code, req.get('x-client'));
   res.json({ ok: true });
+});
+
+// Update recurring plans from a selected month's actual activity.
+b.post('/month-end', async (req, res) => {
+  const month = req.body.month;
+  const remainderCategoryId = req.body.remainderCategoryId == null ? null : Number(req.body.remainderCategoryId);
+  if (!isMonth(month)) return res.status(400).json({ error: 'Pick a valid month.' });
+  if (month > new Date().toISOString().slice(0, 7)) return res.status(400).json({ error: 'A future month cannot be closed.' });
+
+  const categories = await db.all('SELECT id, type, is_sinking_fund AS isSinkingFund FROM categories WHERE budget_id=?', [req.budget.id]);
+  const categoryById = new Map(categories.map((category) => [Number(category.id), category]));
+  const actuals = await db.all(`
+    SELECT category_id AS categoryId, type, SUM(amount_cents) AS amount
+    FROM transactions
+    WHERE budget_id=? AND substr(date,1,7)=?
+    GROUP BY category_id, type`, [req.budget.id, month]);
+
+  let income = 0;
+  let spent = 0;
+  let saved = 0;
+  const categoryActuals = new Map(categories.map((category) => [Number(category.id), { income: 0, expense: 0 }]));
+  for (const actual of actuals) {
+    const categoryId = actual.categoryId == null ? null : Number(actual.categoryId);
+    const category = categoryById.get(categoryId);
+    const amount = Number(actual.amount);
+    if (actual.type === 'income') {
+      if (!category || category.isSinkingFund !== 1) income += amount;
+      else saved += amount;
+    } else {
+      spent += amount;
+    }
+    if (categoryId != null && categoryActuals.has(categoryId)) {
+      categoryActuals.get(categoryId)[actual.type] += amount;
+    }
+  }
+
+  const remainder = income - spent - saved;
+  if (remainder > 0) {
+    const category = categoryById.get(remainderCategoryId);
+    if (!category || category.type !== 'expense') {
+      return res.status(400).json({ error: 'Choose an expense category for the leftover amount.' });
+    }
+  }
+
+  const plannedByCategory = new Map();
+  for (const category of categories) {
+    if (category.type !== 'expense') continue;
+    const actual = categoryActuals.get(Number(category.id));
+    const planned = category.isSinkingFund === 1 ? actual.income : actual.expense;
+    if (!isCents(planned)) return res.status(400).json({ error: 'Actuals exceed the supported plan amount.' });
+    plannedByCategory.set(Number(category.id), planned);
+  }
+  if (remainder > 0) {
+    const allocatedPlan = plannedByCategory.get(remainderCategoryId) + remainder;
+    if (!isCents(allocatedPlan)) return res.status(400).json({ error: 'The leftover amount exceeds the supported plan amount.' });
+    plannedByCategory.set(remainderCategoryId, allocatedPlan);
+  }
+
+  if (plannedByCategory.size) {
+    await db.batch([...plannedByCategory].map(([categoryId, planned]) => ({
+      sql: 'UPDATE categories SET planned_cents=? WHERE id=? AND budget_id=?',
+      params: [planned, categoryId, req.budget.id]
+    })));
+  }
+  broadcast(req.budget.code, req.get('x-client'));
+  res.json({ ok: true, income, spent, saved, remainder });
 });
 
 // Transactions
